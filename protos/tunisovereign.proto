@@ -1,0 +1,24 @@
+
+syntax = "proto3";
+
+package tunisovereign;
+
+// Données envoyées par les capteurs des entrepôts
+service TelemetryService {
+    rpc SendTelemetry (TelemetryRequest) returns (TelemetryResponse);
+}
+
+// Mesures d'un lot agricole
+message TelemetryRequest {
+    string lot_code = 1;
+    double weight_kg = 2;
+    double acidity = 3;
+    double humidity = 4;
+    double wholesale_price = 5;
+}
+
+// Réponse du serveur
+message TelemetryResponse {
+    bool success = 1;
+    string message = 2;
+}

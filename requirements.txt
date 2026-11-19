@@ -1,0 +1,11 @@
+Django>=6.0
+djangorestframework
+djangorestframework-simplejwt
+strawberry-graphql-django
+grpcio
+grpcio-tools
+psycopg[binary]
+python-dotenv
+django-filter
+channels
+daphne
