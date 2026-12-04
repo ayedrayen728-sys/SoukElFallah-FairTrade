@@ -9,3 +9,7 @@ python-dotenv
 django-filter
 channels
 daphne
+numpy
+pandas
+scikit-learn
+matplotlib
