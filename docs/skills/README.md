@@ -1,24 +1,41 @@
-# SoukElFallah - Agent Skills
+# Track 8 - Agent Skills
+
+This folder documents the three modular Agent Skills implemented
+for the SoukElFallah-FairTrade project.
 
 ## 1. SpeculativeHoardingDetectorSkill
-Detects suspicious wholesale price increases and excessive lot retention.
 
-Inputs:
+Detects potential speculation during a shortage.
+
+Required inputs:
 - current_price
 - previous_price
 - retention_days
+- shortage_detected
+
+Detection rules:
+- Price increase must be strictly greater than 25%.
+- Product retention must be strictly greater than 45 days.
+- A shortage must be detected.
+
+All three conditions must be true to detect potential speculation.
 
 ## 2. FairMarginPriceStabilizerSkill
-Calculates the wholesale margin and proposes a price based on a configurable maximum margin.
 
-Inputs:
+Analyzes agricultural prices and proposes a fair price.
+
+Required inputs:
 - producer_price
 - wholesale_price
 
-## 3. ZKOriginAndQualityCertifierSkill
-Checks that the agricultural lot contains the required origin and quality information.
+The skill calculates the margin and checks whether it exceeds
+the configured maximum margin percentage.
 
-Inputs:
+## 3. ZKOriginAndQualityCertifierSkill
+
+Validates agricultural lot origin and quality information.
+
+Required inputs:
 - lot_code
 - product
 - origin
@@ -27,10 +44,12 @@ Inputs:
 - acidity
 - humidity
 
-Note: The current implementation validates provided information. It does not generate a real cryptographic Zero-Knowledge proof.
+Note: The current implementation validates the provided information.
+It does not generate a real cryptographic Zero-Knowledge proof.
 
 ## Tests
+
 Run the unit tests with:
 
-```powershell
+```bash
 python manage.py test core

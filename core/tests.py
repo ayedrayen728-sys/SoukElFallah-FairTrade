@@ -1,4 +1,3 @@
-
 from django.test import SimpleTestCase
 
 from core.skills.speculative_hoarding_detector import (
@@ -14,34 +13,57 @@ from core.skills.zk_origin_quality_certifier import (
 
 class AgentSkillsTests(SimpleTestCase):
 
-    def test_hoarding_detector_detects_anomaly(self):
-        skill = SpeculativeHoardingDetectorSkill(
-            price_spike_threshold=20,
-            retention_days_threshold=45,
-        )
+    # 1. Speculative Hoarding Detector
+
+    def test_detects_speculation_when_all_conditions_are_met(self):
+        skill = SpeculativeHoardingDetectorSkill()
 
         result = skill.execute(
-            current_price=15,
+            current_price=13,
             previous_price=10,
             retention_days=60,
+            shortage_detected=True,
         )
 
         self.assertTrue(result["detected"])
-        self.assertEqual(len(result["anomalies"]), 2)
 
-    def test_hoarding_detector_no_anomaly(self):
-        skill = SpeculativeHoardingDetectorSkill(
-            price_spike_threshold=20,
-            retention_days_threshold=45,
-        )
+    def test_no_speculation_without_shortage(self):
+        skill = SpeculativeHoardingDetectorSkill()
 
         result = skill.execute(
-            current_price=11,
+            current_price=13,
             previous_price=10,
-            retention_days=20,
+            retention_days=60,
+            shortage_detected=False,
         )
 
         self.assertFalse(result["detected"])
+
+    def test_no_speculation_when_retention_is_not_over_45_days(self):
+        skill = SpeculativeHoardingDetectorSkill()
+
+        result = skill.execute(
+            current_price=13,
+            previous_price=10,
+            retention_days=45,
+            shortage_detected=True,
+        )
+
+        self.assertFalse(result["detected"])
+
+    def test_no_speculation_when_price_increase_is_not_over_25_percent(self):
+        skill = SpeculativeHoardingDetectorSkill()
+
+        result = skill.execute(
+            current_price=12.5,
+            previous_price=10,
+            retention_days=60,
+            shortage_detected=True,
+        )
+
+        self.assertFalse(result["detected"])
+
+    # 2. Fair Margin Price Stabilizer
 
     def test_fair_price_calculation(self):
         skill = FairMarginPriceStabilizerSkill(
@@ -66,6 +88,8 @@ class AgentSkillsTests(SimpleTestCase):
         )
 
         self.assertFalse(result["success"])
+
+    # 3. ZK Origin and Quality Certifier
 
     def test_zk_certifier_valid_data(self):
         skill = ZKOriginAndQualityCertifierSkill()
