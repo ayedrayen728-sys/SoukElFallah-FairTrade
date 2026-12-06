@@ -2,7 +2,7 @@
 import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractUser
-
+from django.conf import settings
 
 class StakeholderUser(AbstractUser):
     class Role(models.TextChoices):
@@ -101,3 +101,66 @@ class OnChainZKReceipt(models.Model):
 
     def __str__(self):
         return f"Receipt {self.report_id}"
+
+class AgentExecution(models.Model):
+
+    class Status(models.TextChoices):
+        RUNNING = "RUNNING", "Running"
+        PENDING_REVIEW = "PENDING_REVIEW", "Pending Review"
+        NEEDS_DATA = "NEEDS_DATA", "Needs Data"
+        WAITING_INTEGRATION = "WAITING_INTEGRATION", "Waiting for Integration"
+        COMPLETED = "COMPLETED", "Completed"
+        FAILED = "FAILED", "Failed"
+        REJECTED = "REJECTED", "Rejected"
+
+    thread_id = models.CharField(
+        max_length=64,
+        unique=True,
+    )
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="agent_executions",
+    )
+
+    governorate = models.CharField(
+        max_length=64,
+        db_index=True,
+    )
+
+    lot_code = models.CharField(
+        max_length=32,
+        blank=True,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.RUNNING,
+        db_index=True,
+    )
+
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_agent_executions",
+    )
+
+    review_approved = models.BooleanField(
+        null=True,
+        blank=True,
+    )
+
+    review_comment = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Agent execution {self.thread_id} - {self.status}"
