@@ -1,3 +1,4 @@
+
 import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractUser
@@ -71,6 +72,32 @@ class AnomalyEvent(models.Model):
 
     lot = models.ForeignKey(WarehouseLot, on_delete=models.CASCADE, related_name="anomalies")
     detected_at = models.DateTimeField(auto_now_add=True)
-    anomaly_type = models.CharField(max_length=64)  # HOARDING, PRICE_SPIKE
+    anomaly_type = models.CharField(max_length=64)
     severity = models.CharField(max_length=16, choices=Severity.choices)
     isolation_forest_score = models.FloatField()
+
+
+class OnChainZKReceipt(models.Model):
+    report_id = models.CharField(max_length=66, unique=True)
+    commitment = models.CharField(max_length=66)
+    salt = models.CharField(max_length=64, blank=True, default="")
+    proof_digest = models.CharField(max_length=66)
+
+    tx_hash = models.CharField(max_length=66, unique=True)
+    contract_address = models.CharField(max_length=42)
+
+    chain_id = models.PositiveBigIntegerField()
+    block_number = models.PositiveBigIntegerField()
+
+    submitted_by = models.ForeignKey(
+        StakeholderUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="onchain_receipts"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Receipt {self.report_id}"
