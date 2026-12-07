@@ -13,3 +13,10 @@ numpy
 pandas
 scikit-learn
 matplotlib
+# Week 3 - LangGraph Agent
+langgraph
+langchain-groq
+langchain[mcp]
+langgraph-checkpoint-postgres
+langchain-ollama
+langchain-mcp-adapters

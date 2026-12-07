@@ -83,3 +83,15 @@ class IsLotOwnerOrAdminOrAuditor(IsStakeholder):
             request.user.role == StakeholderUser.Role.COOP_MEMBER
             and obj.owner_id == request.user.id
         )
+
+class IsAuditorOrNationalAdmin(_HasRole):
+    """
+    Allows only regional auditors and national administrators
+    to validate Human-in-the-Loop decisions.
+    """
+
+    allowed_roles = (
+        StakeholderUser.Role.REGIONAL_AUDITOR,
+        StakeholderUser.Role.NATIONAL_ADMIN,
+    )
+
