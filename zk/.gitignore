@@ -1,0 +1,7 @@
+input.json
+witness.wtns
+proof.json
+public.json
+pot*.ptau
+*.zkey
+build/
