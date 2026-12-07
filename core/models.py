@@ -4,6 +4,7 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.conf import settings
 
+
 class StakeholderUser(AbstractUser):
     class Role(models.TextChoices):
         COOP_MEMBER = "COOP_MEMBER", "Fallah / Coop member"
@@ -101,6 +102,7 @@ class OnChainZKReceipt(models.Model):
 
     def __str__(self):
         return f"Receipt {self.report_id}"
+
 
 class AgentExecution(models.Model):
 
