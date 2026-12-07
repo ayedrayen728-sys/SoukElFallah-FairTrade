@@ -1,0 +1,159 @@
+﻿{% extends "core/base.html" %}
+
+{% block title %}Dashboard | SoukElFallah{% endblock %}
+{% block page_name %}Dashboard{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Vue d'ensemble</h1>
+        <p class="page-description">
+            Bienvenue {{ request.user.username }}, voici la situation de votre plateforme.
+        </p>
+    </div>
+    <span class="status-badge success">Plateforme active</span>
+</div>
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Lots enregistrés</span>
+            <div class="stat-icon green"><i data-lucide="package"></i></div>
+        </div>
+        <div class="stat-value">{{ total_lots }}</div>
+        <div class="stat-note">Lots accessibles</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Coopératives</span>
+            <div class="stat-icon gold"><i data-lucide="users"></i></div>
+        </div>
+        <div class="stat-value">{{ total_cooperatives }}</div>
+        <div class="stat-note">Coopératives accessibles</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Anomalies</span>
+            <div class="stat-icon red"><i data-lucide="alert-triangle"></i></div>
+        </div>
+        <div class="stat-value">{{ total_anomalies }}</div>
+        <div class="stat-note">{{ critical_anomalies }} anomalies critiques</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Quantité stockée</span>
+            <div class="stat-icon blue"><i data-lucide="warehouse"></i></div>
+        </div>
+        <div class="stat-value">{{ total_quantity|floatformat:2 }}</div>
+        <div class="stat-note">Kilogrammes</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Utilisateurs accessibles</span>
+            <div class="stat-icon green"><i data-lucide="user-round"></i></div>
+        </div>
+        <div class="stat-value">{{ total_users }}</div>
+        <div class="stat-note">Comptes utilisateurs</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Reçus Blockchain</span>
+            <div class="stat-icon gold"><i data-lucide="blocks"></i></div>
+        </div>
+        <div class="stat-value">{{ total_receipts }}</div>
+        <div class="stat-note">Reçus accessibles</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-top">
+            <span class="stat-label">Exécutions IA</span>
+            <div class="stat-icon blue"><i data-lucide="bot"></i></div>
+        </div>
+        <div class="stat-value">{{ total_executions }}</div>
+        <div class="stat-note">Exécutions accessibles</div>
+    </div>
+
+</div>
+
+<div class="content-grid">
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title">Lots récents</h2>
+                <p class="panel-subtitle">Derniers lots enregistrés</p>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Code du lot</th>
+                        <th>Produit</th>
+                        <th>Coopérative</th>
+                        <th>Quantité (kg)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lot in recent_lots %}
+                    <tr>
+                        <td>{{ lot.lot_code }}</td>
+                        <td>{{ lot.get_product_display }}</td>
+                        <td>{{ lot.coop.name }}</td>
+                        <td>{{ lot.quantity_kg }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4">Aucun lot disponible.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title">Anomalies récentes</h2>
+                <p class="panel-subtitle">Dernières alertes détectées</p>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Type</th>
+                        <th>Lot</th>
+                        <th>Gravité</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for anomaly in recent_anomalies %}
+                    <tr>
+                        <td>{{ anomaly.anomaly_type }}</td>
+                        <td>{{ anomaly.lot.lot_code }}</td>
+                        <td>{{ anomaly.get_severity_display }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3">Aucune anomalie détectée.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

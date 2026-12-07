@@ -1,0 +1,154 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion | SoukElFallah</title>
+    <link rel="stylesheet" href="{% static 'core/css/style.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="login-page">
+
+    <main class="login-layout">
+
+        <section class="login-visual">
+            <div class="login-visual-brand">
+                <div class="login-logo">
+                    <i data-lucide="sprout"></i>
+                </div>
+                <div>
+                    <strong>SoukElFallah</strong>
+                    <span>FAIR TRADE PLATFORM</span>
+                </div>
+            </div>
+
+            <div class="login-visual-content">
+                <span class="login-eyebrow">AGRICULTURE · TECHNOLOGIE · CONFIANCE</span>
+                <h1>Construisons ensemble l'avenir de l'agriculture tunisienne.</h1>
+                <p>
+                    Une plateforme intelligente pour suivre les produits agricoles,
+                    renforcer la transparence et connecter les acteurs de la filière.
+                </p>
+
+                <div class="login-feature-list">
+                    <div class="login-feature">
+                        <span class="login-feature-icon"><i data-lucide="package-check"></i></span>
+                        <div>
+                            <strong>Traçabilité des produits</strong>
+                            <span>Suivi des lots et des stocks agricoles</span>
+                        </div>
+                    </div>
+
+                    <div class="login-feature">
+                        <span class="login-feature-icon"><i data-lucide="shield-check"></i></span>
+                        <div>
+                            <strong>Transparence et sécurité</strong>
+                            <span>Des données fiables et vérifiables</span>
+                        </div>
+                    </div>
+
+                    <div class="login-feature">
+                        <span class="login-feature-icon"><i data-lucide="chart-no-axes-combined"></i></span>
+                        <div>
+                            <strong>Décisions intelligentes</strong>
+                            <span>Des indicateurs pour mieux piloter l'activité</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="login-visual-footer">
+                <span>© 2026 SoukElFallah FairTrade</span>
+                <span>Digital Agriculture · Tunisia</span>
+            </div>
+        </section>
+
+        <section class="login-form-section">
+            <div class="login-form-container">
+
+                <div class="login-mobile-brand">
+                    <div class="login-logo">
+                        <i data-lucide="sprout"></i>
+                    </div>
+                    <strong>SoukElFallah</strong>
+                </div>
+
+                <div class="login-form-heading">
+                    <span class="login-label">ESPACE SÉCURISÉ</span>
+                    <h2>Bienvenue !</h2>
+                    <p>Connectez-vous pour accéder à votre espace de travail.</p>
+                </div>
+
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="login-error">
+                            <i data-lucide="alert-circle"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+
+                <form method="POST" action="{% url 'frontend_login' %}">
+                    {% csrf_token %}
+
+                    <div class="form-group">
+                        <label for="username">Nom d'utilisateur</label>
+                        <div class="login-input-wrapper">
+                            <i data-lucide="user"></i>
+                            <input
+                                type="text"
+                                id="username"
+                                name="username"
+                                class="form-control"
+                                placeholder="Exemple : nassif"
+                                autocomplete="username"
+                                required
+                                autofocus
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Mot de passe</label>
+                        <div class="login-input-wrapper">
+                            <i data-lucide="lock"></i>
+                            <input
+                                type="password"
+                                id="password"
+                                name="password"
+                                class="form-control"
+                                placeholder="Entrez votre mot de passe"
+                                autocomplete="current-password"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <button type="submit" class="login-button">
+                        <span>Se connecter</span>
+                        <i data-lucide="arrow-right"></i>
+                    </button>
+                </form>
+
+                <div class="login-security-note">
+                    <i data-lucide="shield-check"></i>
+                    <span>Connexion sécurisée à votre espace personnel</span>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        if (window.lucide) {
+            lucide.createIcons();
+        }
+    </script>
+
+</body>
+</html>
