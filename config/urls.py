@@ -6,16 +6,9 @@ from core.schema import schema
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-
-    # API REST principale
+    path("", include("core.frontend_urls")),
     path("api/v1/", include("core.api_urls")),
-
-    # Authentification JWT
     path("api/v1/auth/", include("core.auth_urls")),
-
-    # Anciennes routes d'authentification (compatibilité)
     path("api/auth/", include("core.auth_urls")),
-
-    # GraphQL
     path("graphql/", SoukGraphQLView.as_view(schema=schema)),
 ]

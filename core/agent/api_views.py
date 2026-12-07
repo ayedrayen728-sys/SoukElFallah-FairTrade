@@ -1,10 +1,11 @@
 
 import logging
+from uuid import uuid4
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from uuid import uuid4
+
 from core.models import AgentExecution
 
 from core.permissions import (
@@ -41,18 +42,13 @@ ALLOWED_INPUTS = {
 }
 
 
-
 def get_execution_status(final_state, human_review_required=False):
-    """
-    Maps LangGraph results to Django execution statuses.
-    """
 
     if human_review_required:
         return AgentExecution.Status.PENDING_REVIEW
 
     workflow_status = final_state.get("status", "")
 
-    # Rejected operations
     if workflow_status in (
         "policy_blocked",
         "policy_rejected",
@@ -60,14 +56,12 @@ def get_execution_status(final_state, human_review_required=False):
     ):
         return AgentExecution.Status.REJECTED
 
-    # Failed operations
     if (
         workflow_status.endswith("_failed")
         or workflow_status in ("zk_invalid",)
     ):
         return AgentExecution.Status.FAILED
 
-    # Missing information
     if workflow_status in (
         "intake_rejected",
         "llm_needs_clarification",
@@ -77,14 +71,12 @@ def get_execution_status(final_state, human_review_required=False):
     ):
         return AgentExecution.Status.NEEDS_DATA
 
-    # External integration pending
     if workflow_status in (
         "zk_pending",
         "zk_verified",
     ):
         return AgentExecution.Status.WAITING_INTEGRATION
 
-    # Successful blockchain transaction
     blockchain = final_state.get("blockchain_result") or {}
 
     if workflow_status == "blockchain_completed":
@@ -95,11 +87,8 @@ def get_execution_status(final_state, human_review_required=False):
 
     return AgentExecution.Status.RUNNING
 
+
 def build_agent_response(result):
-    """
-    Builds a safe API response.
-    Private ZK inputs are never returned.
-    """
 
     final_state = result.get("final_state") or {}
 
@@ -128,22 +117,17 @@ def build_agent_response(result):
         "thread_id": result.get("thread_id"),
         "status": final_state.get("status"),
         "response": final_state.get("response"),
-
         "mcp_status": mcp.get("mcp_status"),
-
         "ml_result": {
             "anomalies_detected": ml.get("anomalies_detected"),
             "total_observations": ml.get("total_observations"),
         },
-
         "policy_result": {
             "decision": policy.get("decision"),
             "reasons": policy.get("reasons", []),
         },
-
         "human_review_required": bool(review_requests),
         "review_requests": review_requests,
-
         "blockchain_result": {
             "success": blockchain.get("success"),
             "transaction_hash": blockchain.get("transaction_hash"),
@@ -152,11 +136,7 @@ def build_agent_response(result):
     }
 
 
-
 class AgentRunView(APIView):
-    """
-    Starts an agricultural analysis and tracks its execution.
-    """
 
     permission_classes = [IsStakeholder]
 
@@ -188,10 +168,8 @@ class AgentRunView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # Create a unique execution ID
         thread_id = str(uuid4())
 
-        # Register execution before starting LangGraph
         try:
             execution = AgentExecution.objects.create(
                 thread_id=thread_id,
@@ -210,7 +188,6 @@ class AgentRunView(APIView):
             )
 
         try:
-            # Start the LangGraph workflow
             result = run_agent(
                 user_request=user_request.strip(),
                 thread_id=thread_id,
@@ -221,7 +198,6 @@ class AgentRunView(APIView):
 
             response_data = build_agent_response(result)
 
-            # Update execution status
             execution.status = get_execution_status(
                 final_state,
                 response_data["human_review_required"],
@@ -260,9 +236,6 @@ class AgentRunView(APIView):
 
 
 class AgentStatusView(APIView):
-    """
-    Returns the status of an agricultural agent execution.
-    """
 
     permission_classes = [IsStakeholder]
 
@@ -318,3 +291,106 @@ class AgentStatusView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class AgentResumeView(APIView):
+
+    permission_classes = [IsAuditorOrNationalAdmin]
+
+    def post(self, request):
+
+        thread_id = request.data.get("thread_id")
+        approved = request.data.get("approved")
+        comment = request.data.get("comment", "")
+
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            return Response(
+                {"error": "thread_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(approved, bool):
+            return Response(
+                {"error": "approved must be a boolean."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(comment, str):
+            return Response(
+                {"error": "comment must be a string."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        execution = AgentExecution.objects.filter(
+            thread_id=thread_id
+        ).first()
+
+        if execution is None:
+            return Response(
+                {"error": "Execution not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if execution.status != AgentExecution.Status.PENDING_REVIEW:
+            return Response(
+                {"error": "Execution is not waiting for review."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        user = request.user
+
+        if (
+            user.role == "REGIONAL_AUDITOR"
+            and user.governorate != execution.governorate
+        ):
+            return Response(
+                {"error": "You cannot review this execution."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            result = resume_agent(
+                thread_id=thread_id,
+                approved=approved,
+                reviewer=user.get_username(),
+                comment=comment,
+            )
+
+            final_state = result.get("final_state") or {}
+            response_data = build_agent_response(result)
+
+            execution.reviewer = user
+            execution.review_approved = approved
+            execution.review_comment = comment
+            execution.status = get_execution_status(
+                final_state,
+                response_data["human_review_required"],
+            )
+
+            execution.save(
+                update_fields=[
+                    "reviewer",
+                    "review_approved",
+                    "review_comment",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            return Response(
+                response_data,
+                status=status.HTTP_200_OK,
+            )
+
+        except Exception:
+            logger.exception("Agent resume failed.")
+
+            execution.status = AgentExecution.Status.FAILED
+            execution.save(
+                update_fields=["status", "updated_at"]
+            )
+
+            return Response(
+                {"error": "Unable to resume agent execution."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
