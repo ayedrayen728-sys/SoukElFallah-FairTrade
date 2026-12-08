@@ -1,0 +1,95 @@
+﻿{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SoukElFallah{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'core/css/style.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <div class="brand-icon">
+                <i data-lucide="sprout"></i>
+            </div>
+            <div class="brand-text">
+                <strong>SoukElFallah</strong>
+                <span>FAIR TRADE PLATFORM</span>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <span class="section-label">MENU PRINCIPAL</span>
+            <a href="{% url 'dashboard' %}" class="nav-link active">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Dashboard</span>
+            </a>
+        </div>
+
+        <div class="sidebar-bottom">
+            <div class="sidebar-user">
+                <div class="user-avatar">
+                    {{ request.user.username|first|upper }}
+                </div>
+                <div class="user-info">
+                    <strong>{{ request.user.username }}</strong>
+                    <span>{{ request.user.get_role_display|default:"Utilisateur" }}</span>
+                </div>
+            </div>
+            <a href="{% url 'logout' %}" class="nav-link">
+                <i data-lucide="log-out"></i>
+                <span>Déconnexion</span>
+            </a>
+        </div>
+    </aside>
+
+    <main class="main-area">
+        <header class="topbar">
+            <button class="menu-toggle" id="menuToggle">
+                <i data-lucide="menu"></i>
+            </button>
+
+            <div class="breadcrumb">
+                <span>SoukElFallah</span>
+                <i data-lucide="chevron-right"></i>
+                <strong>{% block page_name %}Dashboard{% endblock %}</strong>
+            </div>
+
+            <div class="topbar-actions">
+                <div class="system-status">
+                    <span class="status-dot"></span>
+                    Système opérationnel
+                </div>
+                <div class="topbar-profile">
+                    <div class="user-avatar small">
+                        {{ request.user.username|first|upper }}
+                    </div>
+                    <span>{{ request.user.username }}</span>
+                </div>
+            </div>
+        </header>
+
+        <section class="page-content">
+            {% block content %}
+            {% endblock %}
+        </section>
+
+        <footer class="footer">
+            <span>© 2026 SoukElFallah FairTrade</span>
+            <span>Digital Agriculture · Tunisia</span>
+        </footer>
+    </main>
+</div>
+
+<script src="{% static 'core/js/app.js' %}"></script>
+<script>
+    lucide.createIcons();
+</script>
+</body>
+</html>
