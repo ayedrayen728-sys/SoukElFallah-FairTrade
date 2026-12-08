@@ -318,3 +318,127 @@ class AgentStatusView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+class AgentResumeView(APIView):
+    """
+    Resumes a LangGraph execution after human review.
+    Only regional auditors and national administrators
+    can approve or reject an execution.
+    """
+
+    permission_classes = [IsAuditorOrNationalAdmin]
+
+    def post(self, request):
+
+        thread_id = request.data.get("thread_id")
+        approved = request.data.get("approved")
+        comment = request.data.get("comment", "")
+
+        # 1. Validate request
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            return Response(
+                {"error": "thread_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(approved, bool):
+            return Response(
+                {"error": "approved must be a boolean."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(comment, str):
+            return Response(
+                {"error": "comment must be a string."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 2. Retrieve execution
+        execution = AgentExecution.objects.filter(
+            thread_id=thread_id
+        ).select_related("owner", "reviewer").first()
+
+        if execution is None:
+            return Response(
+                {"error": "Execution not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # 3. Check regional authorization
+        user = request.user
+
+        if (
+            user.role == "REGIONAL_AUDITOR"
+            and user.governorate != execution.governorate
+        ):
+            return Response(
+                {"error": "You cannot review another governorate's execution."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # 4. Only pending executions can be reviewed
+        if execution.status != AgentExecution.Status.PENDING_REVIEW:
+            return Response(
+                {
+                    "error": "This execution is not waiting for human review.",
+                    "current_status": execution.status,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            # 5. Resume LangGraph workflow
+            result = resume_agent(
+                thread_id=thread_id,
+                approved=approved,
+                reviewer=user.get_username(),
+                comment=comment,
+            )
+
+            final_state = result.get("final_state") or {}
+
+            response_data = build_agent_response(result)
+
+            # 6. Update execution record
+            execution.review_approved = approved
+            execution.review_comment = comment
+            execution.reviewer = user
+
+            execution.status = get_execution_status(
+                final_state,
+                response_data["human_review_required"],
+            )
+
+            execution.save(
+                update_fields=[
+                    "review_approved",
+                    "review_comment",
+                    "reviewer",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            response_status = (
+                status.HTTP_202_ACCEPTED
+                if response_data["human_review_required"]
+                else status.HTTP_200_OK
+            )
+
+            return Response(
+                response_data,
+                status=response_status,
+            )
+
+        except Exception:
+            logger.exception(
+                "Failed to resume LangGraph execution."
+            )
+
+            return Response(
+                {
+                    "thread_id": thread_id,
+                    "error": "Unable to resume agent execution. Check server logs.",
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )

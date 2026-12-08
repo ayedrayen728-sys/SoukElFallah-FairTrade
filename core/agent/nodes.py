@@ -29,6 +29,7 @@ def intake_node(state: AgentState) -> dict:
 
 
 
+
 def ml_verification_node(state: AgentState) -> dict:
     """
     Runs Isolation Forest and Rolling Z-Score
@@ -37,7 +38,6 @@ def ml_verification_node(state: AgentState) -> dict:
 
     import pandas as pd
 
-    from core.agent.state import AgentState
     from core.ml.data_generator import generate_agricultural_data
     from core.ml.isolation_forest import detect_anomalies
     from core.ml.rolling_zscore import detect_anomalies_zscore
@@ -53,7 +53,7 @@ def ml_verification_node(state: AgentState) -> dict:
         telemetry_data = state.get("telemetry_data")
         lot_code = state.get("lot_code")
 
-        # SOURCE 1: Data provided by the user/API
+        # SOURCE 1: Data provided by the API
         if telemetry_data:
             df = pd.DataFrame(telemetry_data)
             data_source = state.get(
@@ -67,9 +67,21 @@ def ml_verification_node(state: AgentState) -> dict:
 
             readings = list(
                 TelemetryReading.objects
-                .filter(lot__lot_code=lot_code)
-                .order_by("timestamp")
-                .values("timestamp", "metric_type", "value")
+                .filter(
+                    lot__lot_code=lot_code,
+                    metric_type__in=[
+                        "WEIGHT",
+                        "ACIDITY",
+                        "HUMIDITY",
+                        "PRICE",
+                    ],
+                )
+                .order_by("timestamp", "id")
+                .values(
+                    "timestamp",
+                    "metric_type",
+                    "value",
+                )
             )
 
             if readings:
@@ -80,11 +92,9 @@ def ml_verification_node(state: AgentState) -> dict:
                     utc=True,
                 )
 
-                # Group readings by hour
-                raw_df["timestamp"] = (
-                    raw_df["timestamp"].dt.floor("h")
-                )
-
+                # IMPORTANT:
+                # Keep individual timestamps.
+                # Do not group all readings by hour.
                 df = raw_df.pivot_table(
                     index="timestamp",
                     columns="metric_type",
@@ -99,24 +109,28 @@ def ml_verification_node(state: AgentState) -> dict:
                     }
                 ).reset_index()
 
+                df = df.sort_values("timestamp")
+
                 data_source = f"database_telemetry:{lot_code}"
 
             else:
-                # Explicit development fallback
                 df = generate_agricultural_data()
                 data_source = "synthetic_demo_no_database_readings"
 
-        # SOURCE 3: Synthetic demo data
+        # SOURCE 3: Synthetic demonstration data
         else:
             df = generate_agricultural_data()
             data_source = "synthetic_demo"
 
         # Validate dataset
         if df.empty:
-            raise ValueError("The telemetry dataset is empty.")
+            raise ValueError(
+                "The telemetry dataset is empty."
+            )
 
         missing_features = [
-            feature for feature in features
+            feature
+            for feature in features
             if feature not in df.columns
         ]
 
@@ -133,25 +147,34 @@ def ml_verification_node(state: AgentState) -> dict:
             )
 
         # Keep only complete observations
-        df = df.dropna(subset=features).copy()
+        df = df.dropna(
+            subset=features
+        ).copy()
 
         if len(df) < 2:
             raise ValueError(
-                "At least two complete telemetry observations are required."
+                "At least two complete telemetry observations "
+                "are required for Isolation Forest."
             )
 
         # Run Isolation Forest
         isolation_results = detect_anomalies(df)
 
         # Run Rolling Z-Score
+        # A minimum of six ordered observations is needed
+        # for the first score with window=24 and min_periods=5.
         zscore_results = detect_anomalies_zscore(df)
 
         isolation_count = int(
-            isolation_results["predicted_anomaly"].sum()
+            isolation_results[
+                "predicted_anomaly"
+            ].sum()
         )
 
         zscore_count = int(
-            zscore_results["zscore_anomaly"].sum()
+            zscore_results[
+                "zscore_anomaly"
+            ].sum()
         )
 
         # Combine anomaly predictions
@@ -161,7 +184,8 @@ def ml_verification_node(state: AgentState) -> dict:
         )
 
         anomaly_samples = df.loc[
-            combined_mask, features
+            combined_mask,
+            features,
         ].copy()
 
         anomaly_samples["isolation_forest"] = (
@@ -178,22 +202,27 @@ def ml_verification_node(state: AgentState) -> dict:
             ].astype(int)
         )
 
-        anomaly_records = anomaly_samples.head(20).to_dict(
-            orient="records"
+        anomaly_records = (
+            anomaly_samples.head(20)
+            .to_dict(orient="records")
         )
 
         any_anomaly = bool(combined_mask.any())
 
-        # Save ML results in shared AgentState
+        # Save ML results in AgentState
         ml_result = {
             "data_source": data_source,
             "total_observations": int(len(df)),
+
             "isolation_forest": {
                 "anomaly_count": isolation_count,
             },
+
             "rolling_zscore": {
                 "anomaly_count": zscore_count,
+                "ready": len(df) >= 6,
             },
+
             "anomalies_detected": any_anomaly,
             "anomaly_samples": anomaly_records,
         }
@@ -201,24 +230,34 @@ def ml_verification_node(state: AgentState) -> dict:
         return {
             "ml_result": ml_result,
             "telemetry_source": data_source,
+
             "status": (
                 "ml_anomaly_detected"
                 if any_anomaly
                 else "ml_completed"
             ),
+
             "error": "",
-            "response": "Machine Learning verification completed.",
+
+            "response": (
+                "Machine Learning verification completed."
+            ),
         }
 
     except Exception as exc:
+
         return {
             "ml_result": {
                 "anomalies_detected": False,
                 "error": str(exc),
             },
+
             "status": "ml_failed",
             "error": str(exc),
-            "response": "Machine Learning verification failed.",
+
+            "response": (
+                "Machine Learning verification failed."
+            ),
         }
 
 
@@ -976,9 +1015,12 @@ def human_review_node(state: AgentState) -> dict:
 
 def policy_gate_node(state: AgentState) -> dict:
     """
-    Combines MCP anomaly information, ML predictions
-    and agricultural business rules.
+    Combines real Django agricultural data,
+    MCP anomalies, ML results and business rules.
     """
+
+    from django.utils import timezone
+    from core.models import WarehouseLot, TelemetryReading
 
     MAX_NORMAL_MARGIN = 35.0
     PRICE_SPIKE_THRESHOLD = 25.0
@@ -991,17 +1033,12 @@ def policy_gate_node(state: AgentState) -> dict:
     context = state.get("context") or {}
     mcp = context.get("mcp") or {}
 
-    mcp_status = mcp.get(
-        "mcp_status",
-        "NOT_AVAILABLE",
-    )
+    mcp_status = mcp.get("mcp_status", "NOT_AVAILABLE")
 
     raw_anomalies = mcp.get("anomalies", [])
 
     if isinstance(raw_anomalies, dict):
-        raw_anomalies = raw_anomalies.get(
-            "anomalies", []
-        )
+        raw_anomalies = raw_anomalies.get("anomalies", [])
 
     if not isinstance(raw_anomalies, list):
         raw_anomalies = []
@@ -1025,11 +1062,12 @@ def policy_gate_node(state: AgentState) -> dict:
     if not ml_result or ml_result.get("error"):
         missing_data.append("valid_ml_result")
 
-    # Synthetic data cannot justify a real approval
     if str(ml_data_source).startswith("synthetic_demo"):
         missing_data.append("real_telemetry")
 
-    # 3. Retrieve agricultural information
+    # 3. Retrieve provided business information
+    lot_code = state.get("lot_code")
+
     producer_price = state.get("producer_price")
     wholesale_price = state.get("wholesale_price")
 
@@ -1039,28 +1077,88 @@ def policy_gate_node(state: AgentState) -> dict:
     retention_days = state.get("retention_days")
     shortage_detected = state.get("shortage_detected")
 
-    # 4. Calculate producer-to-wholesale margin
+    # 4. Complete missing values using PostgreSQL
+    if lot_code:
+        lot = (
+            WarehouseLot.objects
+            .select_related("coop")
+            .filter(lot_code=lot_code)
+            .first()
+        )
+
+        if lot:
+
+            if producer_price is None:
+                producer_price = lot.farm_gate_price
+
+            if retention_days is None:
+                retention_days = max(
+                    0,
+                    (timezone.localdate() - lot.harvest_date).days
+                )
+
+            price_readings = list(
+                TelemetryReading.objects
+                .filter(
+                    lot=lot,
+                    metric_type=(
+                        TelemetryReading.MetricType.WHOLESALE_PRICE
+                    )
+                )
+                .order_by("-timestamp", "-id")
+                .values_list("value", flat=True)[:2]
+            )
+
+            if price_readings:
+
+                latest_price = float(price_readings[0])
+
+                if wholesale_price is None:
+                    wholesale_price = latest_price
+
+                if current_price is None:
+                    current_price = latest_price
+
+            if len(price_readings) >= 2 and previous_price is None:
+                previous_price = float(price_readings[1])
+
+    # Use MCP shortage information only when explicitly provided
+    if shortage_detected is None:
+        mcp_shortage = mcp.get("shortage_detected")
+
+        if isinstance(mcp_shortage, bool):
+            shortage_detected = mcp_shortage
+
+    # 5. Validate required business information
+    if producer_price is None:
+        missing_data.append("producer_price")
+
+    if wholesale_price is None:
+        missing_data.append("wholesale_price")
+
+    if current_price is None:
+        missing_data.append("current_price")
+
+    if previous_price is None:
+        missing_data.append("previous_price")
+
+    if retention_days is None:
+        missing_data.append("retention_days")
+
+    if not isinstance(shortage_detected, bool):
+        missing_data.append("shortage_detected")
+
+    # 6. Calculate producer-to-wholesale margin
     margin_percentage = None
     margin_exceeded = False
 
-    if producer_price is None or wholesale_price is None:
-        missing_data.extend([
-            name for name, value in [
-                ("producer_price", producer_price),
-                ("wholesale_price", wholesale_price),
-            ]
-            if value is None
-        ])
-
-    else:
+    if producer_price is not None and wholesale_price is not None:
         try:
             producer_price = float(producer_price)
             wholesale_price = float(wholesale_price)
 
             if producer_price <= 0 or wholesale_price <= 0:
-                reasons.append(
-                    "Invalid agricultural price values."
-                )
+                reasons.append("Invalid agricultural price values.")
             else:
                 margin_percentage = (
                     (wholesale_price - producer_price)
@@ -1079,27 +1177,16 @@ def policy_gate_node(state: AgentState) -> dict:
         except (ValueError, TypeError):
             reasons.append("Invalid margin input values.")
 
-    # 5. Calculate price increase
+    # 7. Calculate price increase
     price_increase_percentage = None
 
-    if current_price is None or previous_price is None:
-        missing_data.extend([
-            name for name, value in [
-                ("current_price", current_price),
-                ("previous_price", previous_price),
-            ]
-            if value is None
-        ])
-
-    else:
+    if current_price is not None and previous_price is not None:
         try:
             current_price = float(current_price)
             previous_price = float(previous_price)
 
             if previous_price <= 0 or current_price < 0:
-                reasons.append(
-                    "Invalid price variation values."
-                )
+                reasons.append("Invalid price variation values.")
             else:
                 price_increase_percentage = (
                     (current_price - previous_price)
@@ -1107,17 +1194,9 @@ def policy_gate_node(state: AgentState) -> dict:
                 ) * 100
 
         except (ValueError, TypeError):
-            reasons.append(
-                "Invalid price variation inputs."
-            )
+            reasons.append("Invalid price variation inputs.")
 
-    # 6. Check retention and shortage
-    if retention_days is None:
-        missing_data.append("retention_days")
-
-    if shortage_detected is None:
-        missing_data.append("shortage_detected")
-
+    # 8. Check critical hoarding condition
     critical_hoarding = (
         shortage_detected is True
         and retention_days is not None
@@ -1131,24 +1210,23 @@ def policy_gate_node(state: AgentState) -> dict:
             "Critical hoarding during shortage with price increase."
         )
 
-    # 7. Include MCP anomalies
+    # 9. Include MCP and ML anomalies
     if mcp_anomalies_detected:
         reasons.append(
             f"MCP reported {len(mcp_anomalies)} anomalies."
         )
 
-    # 8. Include ML anomalies
     if ml_anomalies_detected:
         reasons.append(
             "Machine Learning detected suspicious agricultural data."
         )
 
-    # 9. Check MCP availability
+    # 10. Check MCP availability
     if mcp_status != "COMPLETED":
         missing_data.append("complete_mcp_context")
         reasons.append("MCP context is incomplete.")
 
-    # 10. Determine policy decision
+    # 11. Determine policy decision
     invalid_data = any(
         "Invalid" in reason
         for reason in reasons
@@ -1173,7 +1251,7 @@ def policy_gate_node(state: AgentState) -> dict:
     else:
         decision = "APPROVED"
 
-    # 11. Build policy report
+    # 12. Build policy report
     policy_result = {
         "decision": decision,
 

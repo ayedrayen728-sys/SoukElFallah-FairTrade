@@ -1,32 +1,133 @@
 
+import os
+import sys
+from pathlib import Path
+
 import pandas as pd
-import random
-from datetime import datetime, timedelta
+
+
+# Django project configuration
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+os.environ.setdefault(
+    "DJANGO_SETTINGS_MODULE",
+    "config.settings"
+)
+
+
+def setup_django():
+    """Initialize Django before accessing its models."""
+
+    import django
+    from django.apps import apps
+
+    if not apps.ready:
+        django.setup()
 
 
 def generate_telemetry_data():
-    products = ["Olive Oil", "Dates", "Tomatoes", "Wheat", "Potatoes"]
-    governorates = ["Sfax", "Tunis", "Kebili", "Sousse", "Kairouan"]
+    """
+    Retrieve real agricultural price readings from PostgreSQL.
 
-    data = []
-    start_date = datetime.now() - timedelta(days=29)
+    One record is generated per lot and per day:
+    - Average wholesale price for that day
+    - Registered lot quantity
+    - Product
+    - Governorate
 
-    for day in range(30):
-        current_date = start_date + timedelta(days=day)
+    No synthetic data is generated.
+    """
 
-        for product in products:
-            price = round(random.uniform(2, 15), 2)
-            quantity = random.randint(100, 1000)
+    columns = [
+        "date",
+        "product",
+        "governorate",
+        "price",
+        "quantity",
+    ]
 
-            if random.random() < 0.1:
-                price = round(price * 1.35, 2)
+    product_labels = {
+        "OLIVE_OIL": "Olive Oil",
+        "DATES": "Dates",
+        "CEREALS": "Cereals",
+    }
 
-            data.append({
-                "date": current_date,
-                "product": product,
-                "governorate": random.choice(governorates),
-                "price": price,
-                "quantity": quantity
+    try:
+        setup_django()
+
+        from django.db.models import Avg
+        from django.db.models.functions import TruncDate
+
+        from core.models import TelemetryReading
+
+        # Retrieve actual wholesale price measurements
+        readings = (
+            TelemetryReading.objects
+            .filter(
+                metric_type=(
+                    TelemetryReading.MetricType.WHOLESALE_PRICE
+                )
+            )
+            .annotate(
+                reading_date=TruncDate("timestamp")
+            )
+            .values(
+                "reading_date",
+                "lot__lot_code",
+                "lot__product",
+                "lot__quantity_kg",
+                "lot__coop__governorate",
+            )
+            .annotate(
+                average_price=Avg("value")
+            )
+            .order_by(
+                "reading_date",
+                "lot__product",
+                "lot__lot_code",
+            )
+        )
+
+        records = []
+
+        for reading in readings:
+
+            if reading["average_price"] is None:
+                continue
+
+            product_code = reading["lot__product"]
+
+            records.append({
+                "date": reading["reading_date"],
+                "product": product_labels.get(
+                    product_code,
+                    product_code,
+                ),
+                "governorate": reading[
+                    "lot__coop__governorate"
+                ],
+                "price": float(
+                    reading["average_price"]
+                ),
+                "quantity": float(
+                    reading["lot__quantity_kg"]
+                ),
             })
 
-    return pd.DataFrame(data)
+        # Return an empty dataset if no real readings exist
+        if not records:
+            return pd.DataFrame(columns=columns)
+
+        return pd.DataFrame(
+            records,
+            columns=columns,
+        )
+
+    except Exception as error:
+        raise RuntimeError(
+            "Unable to retrieve telemetry from PostgreSQL. "
+            "Check Docker, Django database settings and migrations."
+        ) from error
