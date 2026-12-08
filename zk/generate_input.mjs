@@ -1,6 +1,6 @@
-
-import { buildPoseidon } from "circomlibjs";
+﻿import { buildPoseidon } from "circomlibjs";
 import fs from "fs";
+import crypto from "crypto";
 
 const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
@@ -11,7 +11,10 @@ if (!reportIdHex || !/^0x[0-9a-fA-F]{64}$/.test(reportIdHex)) {
 }
 
 const secret = process.env.ZK_SECRET || "123456789";
-const reportId = (BigInt(reportIdHex) % FIELD).toString();
+
+const reportIdBytes = Buffer.from(reportIdHex.slice(2), "hex");
+const digest = crypto.createHash("sha256").update(reportIdBytes).digest();
+const reportId = (BigInt("0x" + digest.toString("hex")) % FIELD).toString();
 
 const poseidon = await buildPoseidon();
 
