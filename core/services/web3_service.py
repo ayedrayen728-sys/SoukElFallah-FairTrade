@@ -1,4 +1,4 @@
-
+﻿import hashlib
 import json
 import os
 from pathlib import Path
@@ -46,7 +46,9 @@ def report_id_to_field(report_id):
     if len(report_id_bytes) != 32:
         raise ValueError("Le report_id doit contenir 32 octets.")
 
-    return str(int.from_bytes(report_id_bytes, "big") % BN128_FIELD)
+    digest = hashlib.sha256(report_id_bytes).digest()
+
+    return str(int.from_bytes(digest, "big") % BN128_FIELD)
 
 
 def get_contract():
